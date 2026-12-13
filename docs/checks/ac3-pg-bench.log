@@ -1,0 +1,43 @@
+PG_VERSION=PostgreSQL 16.16 on x86_64-pc-linux-gnu
+SCHEMA=s2833
+ALEMBIC_STDOUT=
+ALEMBIC_EXIT=0
+ALEMBIC_SECOND_RUN_EXIT=0
+EXTENSION_PG_TRGM=1.6
+INDEXES=contacts_pkey,ix_contacts_company_id,ix_contacts_mobile_norm,ix_contacts_mobile_right4,ix_contacts_name_trgm,ix_contacts_org_name,ix_contacts_org_updated
+SEED_ROWS=50000 SEED_SECONDS=8.3
+CONTACTS_TOTAL=50000 ORG_A=25000
+EXPLAIN_PLAN_BEGIN
+Limit  (cost=27.63..27.63 rows=3 width=245) (actual time=0.061..0.063 rows=5 loops=1)
+  Buffers: shared hit=9
+  ->  Sort  (cost=27.63..27.63 rows=3 width=245) (actual time=0.060..0.061 rows=5 loops=1)
+        Sort Key: contacts.updated_at DESC, contacts.id
+        Sort Method: quicksort  Memory: 26kB
+        Buffers: shared hit=9
+        ->  Hash Left Join  (cost=4.17..27.60 rows=3 width=245) (actual time=0.042..0.050 rows=5 loops=1)
+              Hash Cond: (contacts.company_id = companies.id)
+              Buffers: shared hit=9
+              ->  Index Scan using ix_contacts_mobile_right4 on contacts  (cost=0.29..23.72 rows=3 width=223) (actual time=0.011..0.017 rows=5 loops=1)
+                    Index Cond: ("right"((mobile)::text, 4) = '0428'::text)
+                    Filter: ((deleted_at IS NULL) AND (merged_into_id IS NULL) AND (org_id = 'a1111111-1111-4111-8111-111111111111'::uuid))
+                    Buffers: shared hit=7
+              ->  Hash  (cost=3.25..3.25 rows=50 width=54) (actual time=0.024..0.024 rows=50 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 13kB
+                    Buffers: shared hit=2
+                    ->  Seq Scan on companies  (cost=0.00..3.25 rows=50 width=54) (actual time=0.006..0.014 rows=50 loops=1)
+                          Filter: (org_id = 'a1111111-1111-4111-8111-111111111111'::uuid)
+                          Rows Removed by Filter: 50
+                          Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=119 read=1
+Planning Time: 0.443 ms
+Execution Time: 0.096 ms
+EXPLAIN_PLAN_END
+TAIL_QUERY=0428 MATCHED_ROWS=5
+EXPLAIN_INDEX_HIT=true
+REVERSE_CONTROL_NO_INDEX_INDEX_HIT=false SEQ_SCAN=true
+REVERSE_CONTROL_RESTORED_INDEX_HIT=true
+DB_SAMPLES=200 DB_P50_MS=0.061 DB_P95_MS=0.088 DB_MAX_MS=0.130 THRESHOLD_MS=150
+HTTP_SAMPLES=200 HTTP_INFO_P50_MS=112.79 HTTP_INFO_P95_MS=146.41 HTTP_INFO_MAX_MS=719.53 NOTE=http-numbers-include-tunnel-round-trips
+REPORT_PATH=tests\reports\ac3-tail-index-perf.txt
+RESULT: PASS

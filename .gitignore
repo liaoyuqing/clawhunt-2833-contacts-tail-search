@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-journal
+.pgdata-bench/
+.pgdata-bench.log
+bench_debug.log
+docs/checks/_local/

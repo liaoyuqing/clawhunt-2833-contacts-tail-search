@@ -1,0 +1,11 @@
+CASE=tail-4-digits STATUS=200 TOTAL=1 NAMES=["Alice Chen"]
+CASE=email STATUS=200 TOTAL=1 NAMES=["Alice Chen"]
+CASE=full-mobile STATUS=200 TOTAL=1 NAMES=["Alice Chen"]
+CASE=name STATUS=200 TOTAL=1 NAMES=["Alicia Gomez"]
+CASE=anti-prefix STATUS=200 TOTAL=0 NAMES=[]
+CASE=sort-not-whitelisted STATUS=422 TOTAL=None NAMES=[]
+CASE=page-size-too-large STATUS=422 TOTAL=None NAMES=[]
+SAMPLE_ITEMS=[{"id": "834f4fa5-3948-477a-9d16-281848c01389", "name": "Alicia Gomez", "title": "市场经理", "company_id": "d4444444-4444-4444-8444-444444444441", "company_name": "Fictional Member Company", "member_identity": "individual_member", "wechat_bind_status": "unbound", "mobile_masked": "136****2222", "email_masked": "a****@example.net", "updated_at": "2026-01-01T00:00:00"}, {"id": "a7844244-745a-4329-828b-60e89f5144b9", "name": "Alice Chen", "title": "招商总监", "company_id": "d4444444-4444-4444-8444-444444444441", "company_name": "Fictional Member Company", "member_identity": "enterprise_member", "wechat_bind_status": "bound", "mobile_masked": "138****8000", "email_masked": "A****@example.com", "updated_at": "2026-01-01T00:00:00"}]
+PLAINTEXT_LEAK_HITS=0
+SMOKE_FAILURES=0
+RESULT: PASS
