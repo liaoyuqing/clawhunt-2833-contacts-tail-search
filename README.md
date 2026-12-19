@@ -4,7 +4,7 @@ S2-CRM-026（订单 #2833）的交付实现：`GET /api/crm/contacts` 在同一�
 关键词四分支识别、企业名称联表，以及手机号/邮箱脱敏。
 
 - 技术栈：Python 3.11、FastAPI 0.115.6、SQLAlchemy 2.0.36、Alembic 1.14.0、psycopg 3.2.3、PostgreSQL 16（pg_trgm）、pytest 8.3.4
-- 数据库：生产形态为 PostgreSQL 16；`pytest` 套件跑在内存 SQLite 上，无需任何外部服务
+- 数据库：生产形态与验收环境为 PostgreSQL 16（实测 16.16）；`pytest` 默认用内存 SQLite 兜底，设置 `CRM_TEST_DATABASE_URL` 后整套用例改连 PostgreSQL 16，并先执行 Alembic 迁移
 - 数据：仓库内出现的联系人、企业、手机号、邮箱全部为虚构数据，不含真实个人或企业信息
 
 ## 目录
@@ -12,11 +12,11 @@ S2-CRM-026（订单 #2833）的交付实现：`GET /api/crm/contacts` 在同一�
 ```
 app/                 FastAPI 应用（路由、查询构建、模型、脱敏、IAM 桩）
 alembic/versions/    0001_contacts.py：建表 + right(mobile, 4) 表达式索引 + pg_trgm 索引
-tests/               test_crm_contacts.py（50 条 AC 用例）、load_5w_contacts.py（5 万条造数）
+tests/               test_crm_contacts.py（50 条 AC 用例 + 1 条 PostgreSQL 专用用例）、load_5w_contacts.py（5 万条造数）
 tests/reports/       AC1/AC2/AC3 的原始运行输出
 scripts/             bench_pg.py（AC3 压测）、api_smoke.py（HTTP 冒烟）
 docs/contacts-search.md  查询分支、脱敏、索引与过滤语义说明
-docs/checks/         真实运行日志（pytest、AC3 压测、冒烟）
+docs/checks/         真实运行日志（pg16-alembic、pg16-pytest、pytest-sqlite、AC3 压测、冒烟）
 ```
 
 ## 安装
@@ -35,6 +35,7 @@ pip install -r requirements.txt
 | --- | --- | --- |
 | `DATABASE_URL` | 是（部署时） | PostgreSQL 16 连接串，部署时由运行环境注入；未设置时使用本地 SQLite 文件，仅便于试用 |
 | `DB_SCHEMA` | 否 | PostgreSQL schema；设置后引擎把 `search_path` 指向它，Alembic 也把版本表建在该 schema |
+| `CRM_TEST_DATABASE_URL` | 否（仅 pytest） | 设置后测试夹具连接该 PostgreSQL 16 库并执行 `alembic upgrade head`；未设置时测试跑在内存 SQLite。连接串由运行环境注入，不入库 |
 
 依赖的 S2-IAM 在本仓库中以桩实现（`app/iam.py`）：从 `X-Org-Id`、`X-User-Id`、`X-Role` 三个请求头取调用方身份，
 缺少或非法的 `X-Org-Id` 返回 401。对接点时把 `get_principal` 换成 S2-IAM 的令牌校验即可，
@@ -86,36 +87,94 @@ curl -H "X-Org-Id: a1111111-1111-4111-8111-111111111111" \
 
 ## 测试
 
+### PostgreSQL 16（验收方式，推荐）
+
+测试夹具默认用内存 SQLite 兜底；设置环境变量 `CRM_TEST_DATABASE_URL` 后整套用例改连 PostgreSQL 16，
+并在会话开始时执行 `alembic upgrade head`。迁移与测试日志都来自真实 PostgreSQL 16.16 实例。
+
 ```bash
+# 由运行环境注入（仓库与日志中不出现连接串）
+export CRM_TEST_DATABASE_URL=...   # PostgreSQL 16 连接串（含目标测试库名）
 python -m pytest -v
 ```
 
-最近一次真实运行（`docs/checks/pytest.log` 为 66 行完整输出，50 条用例逐条 PASSED）：
+会话级 PostgreSQL 夹具（`tests/conftest.py` 的 `pg_backend`）先执行并断言：
+`alembic upgrade head` 退出码 0、服务端版本 16.x、`pg_trgm` 扩展已安装、`alembic_version` 等于脚本 head、
+`contacts`/`companies` 表存在、`ix_contacts_mobile_right4` 的定义包含 `right(mobile, 4)`、
+`ix_contacts_name_trgm` 为 `gin_trgm_ops`。每条用例前后只做
+`TRUNCATE TABLE contacts, companies RESTART IDENTITY CASCADE`，不 drop 表、不 drop 库、不重置迁移版本。
+
+最近一次 PostgreSQL 16.16 全量实跑（`docs/checks/pg16-pytest.log`，68 行完整输出，51 条用例逐条 PASSED）：
 
 ```
-============================== 50 passed in 2.28s ==============================
+[CRM-TEST] backend=PostgreSQL server=16.16 pg_trgm=1.6 alembic=0001_contacts suffix_index=ix_contacts_mobile_right4 (right(mobile, 4))
+======================== 51 passed in 86.68s (0:01:26) ========================
+PYTEST_EXIT=0
 ```
 
-退出码 `PYTEST_EXIT=0`。
+Alembic 迁移日志 `docs/checks/pg16-alembic.log`（同一 PostgreSQL 16.16 库）：
+
+```
+$ python -m alembic upgrade head
+ALEMBIC_UPGRADE_EXIT=0
+$ python -m alembic current
+0001_contacts (head)
+ALEMBIC_CURRENT_EXIT=0
+SERVER_VERSION=PostgreSQL 16.16 ...
+PG_TRGM_EXTENSION_VERSION=1.6
+ALEMBIC_VERSION_NUM=0001_contacts
+TABLES=alembic_version,companies,contacts
+RESULT: PASS
+```
+
+51 条用例中 50 条与首轮相同（AC1/AC2/排序/分页/权限/脱敏/软删除等），新增 1 条 PostgreSQL 专用用例
+`test_postgres_trgm_similarity_and_tail_expression_index`：验证 `Alicia Gomze` 拼写错误由 pg_trgm
+`similarity`（0.625 ≥ 0.25）命中而非 ILIKE 子串命中，并在该用例内灌入 8000 条虚构联系人、`ANALYZE`
+后对 `q=8000` 的完整 SQL 做 `EXPLAIN`，断言计划出现 `Index Scan using ix_contacts_mobile_right4`、
+`Index Cond` 含 `right(...)= '8000'`；用例结束由夹具 `TRUNCATE` 清空。
+
+### SQLite 兜底（无需外部服务）
+
+```bash
+# 确保未设置 CRM_TEST_DATABASE_URL（且未设 DATABASE_URL）
+python -m pytest -v
+```
+
+最近一次实跑（`docs/checks/pytest-sqlite.log`，70 行完整输出，`docs/checks/pytest.log` 为同一内容）：
+
+```
+[CRM-TEST] backend=sqlite (in-memory) server=n/a pg_trgm=n/a alembic=n/a (metadata.create_all) suffix_index=n/a
+======================== 50 passed, 1 skipped in 1.15s ========================
+PYTEST_EXIT=0
+```
+
+SQLite 是 PostgreSQL 的降级替身：`right(mobile,4)` 等价替换为 `substr(mobile,-4)`，姓名匹配只用 ILIKE 子串；
+表达式索引与 `pg_trgm` 行为只在 PostgreSQL 16 日志中验证。
 
 ### AC1：q 的四种识别分支各有用例
 
-证据文件 `tests/reports/ac1-query-branch.txt`（命令 `python -m pytest tests/test_crm_contacts.py -v -k "branch"`，30 行完整输出）：
+证据文件 `tests/reports/ac1-query-branch.txt`（命令 `python -m pytest -v -k "branch"`，在 PostgreSQL 16.16 后端实跑，32 行完整输出）：
 
 ```
-======================= 15 passed, 35 deselected in 0.82s ======================
+[CRM-TEST] backend=PostgreSQL server=16.16 pg_trgm=1.6 alembic=0001_contacts suffix_index=ix_contacts_mobile_right4 (right(mobile, 4))
+===================== 15 passed, 36 deselected in 27.90s ======================
+PYTEST_EXIT=0
 ```
 
 覆盖：尾号命中、尾号不做前缀扫描（`q=1380` 为 0 条）、尾号跨组织隔离、邮箱大小写与整址匹配、
 `+86`/纯数字/带空格三种完整手机号规范化、未知号码 0 条、10 位数字落到姓名分支、5 位数字不扫手机号、
-拉丁姓名与中文姓名相似匹配、空白关键词返回全量。
+拉丁姓名与中文姓名相似匹配、空白关键词返回全量。其中 `q=Alicia` 在 PostgreSQL 上按 pg_trgm 相似度
+同时命中 `Alicia Gomez` 与 `Alice Chen`（similarity 0.286 ≥ 0.25），SQLite 兜底只命中子串
+`Alicia Gomez`，用例按后端分别断言。
 
 ### AC2：响应 JSON 全列表无明文手机号与邮箱
 
-证据文件 `tests/reports/ac2-masked-no-plaintext.txt`（命令 `python -m pytest tests/test_crm_contacts.py -v -k "every_list_item or known_plaintext or seed_really or missing_contact or every_role or guard_"`，25 行完整输出）：
+证据文件 `tests/reports/ac2-masked-no-plaintext.txt`（命令 `python -m pytest -v -k "every_list_item or known_plaintext or seed_really or missing_contact or every_role or guard_"`，在 PostgreSQL 16.16 后端实跑，27 行完整输出）：
 
 ```
-======================= 10 passed, 40 deselected in 0.47s ======================
+[CRM-TEST] backend=PostgreSQL server=16.16 pg_trgm=1.6 alembic=0001_contacts suffix_index=ix_contacts_mobile_right4 (right(mobile, 4))
+===================== 10 passed, 41 deselected in 15.65s ======================
+PYTEST_EXIT=0
 ```
 
 `tests/guards.py` 用 `1[3-9]\d{9}`（可带 +86）与邮箱正则扫描整份响应 JSON；用例对全部列表项逐条断言
@@ -194,7 +253,8 @@ Execution Time: 0.096 ms
 
 ## 已知边界
 
-- 测试套件用 SQLite 作为 PostgreSQL 的替身，`right(mobile,4)` 在 SQLite 上等价替换为 `substr(mobile,-4)`；索引与 pg_trgm 行为只在 PostgreSQL 上验证
+- 默认 `pytest` 用内存 SQLite 兜底：`right(mobile,4)` 等价替换为 `substr(mobile,-4)`，`%`/`similarity` 降级为 ILIKE 子串；表达式索引与 pg_trgm 行为需设置 `CRM_TEST_DATABASE_URL` 在 PostgreSQL 16 上验证（`docs/checks/pg16-pytest.log`）
+- PostgreSQL 的 pg_trgm 相似度分支会返回相似但非子串的姓名（如 `Alicia` 同时命中 `Alice Chen`，similarity 0.286 ≥ 0.25），SQLite 兜底只返回子串命中；两种行为已在测试中按后端分别断言
 - 姓名相似度下限固定为 0.25，短中文姓名（2 字）依赖 `%` 运算符与 ILIKE 兜底，未做拼音/同音字匹配
 - `page_size` 上限 100，超过返回 422；深分页未做游标优化
 - IAM 为请求头桩，生产对接 S2-IAM 时需要替换 `app/iam.py` 的 `get_principal`

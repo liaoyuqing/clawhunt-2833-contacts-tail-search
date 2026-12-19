@@ -6,7 +6,11 @@ AC3 - covered by scripts/bench_pg.py against PostgreSQL 16 (50,000 rows,
       expression index EXPLAIN hit and p95 gate); tests/reports/ac3-tail-index-perf.txt
       holds the machine summary of that run.
 
-The suite runs on an in-memory SQLite database, so `pytest` needs no service.
+By default the suite runs on an in-memory SQLite database, so `pytest` needs no
+service. Setting `CRM_TEST_DATABASE_URL` to a PostgreSQL URL switches the
+fixtures (tests/conftest.py) to PostgreSQL 16: `alembic upgrade head` runs
+first, then the suite asserts server_version 16.x, pg_trgm, alembic head and
+the `right(mobile, 4)` expression index before executing the same cases.
 """
 
 from __future__ import annotations
@@ -121,8 +125,16 @@ def test_branch_five_digit_keyword_does_not_scan_mobiles(client, org_headers):
 # ---------------------------------------------------------------------------
 
 
-def test_branch_name_similarity_latin(client, org_headers):
-    assert names(get(client, org_headers, q="Alicia")) == ["Alicia Gomez"]
+def test_branch_name_similarity_latin(client, org_headers, pg_backend):
+    matched = names(get(client, org_headers, q="Alicia"))
+    assert "Alicia Gomez" in matched
+    # pg_trgm scores "Alice Chen" 0.286 against "Alicia" (>= the 0.25 floor), so PostgreSQL
+    # also returns it; the SQLite ILIKE fallback only returns the substring match.
+    assert set(matched) <= {"Alice Chen", "Alicia Gomez"}
+    if pg_backend is not None:
+        assert matched == ["Alice Chen", "Alicia Gomez"]
+    else:
+        assert matched == ["Alicia Gomez"]
 
 
 def test_branch_name_similarity_chinese(client, org_headers):
@@ -368,3 +380,49 @@ def test_malformed_org_header_is_401(seeded):
 
 def test_healthz(client, org_headers):
     assert client.get("/healthz").json()["status"] == "ok"
+
+
+def test_postgres_trgm_similarity_and_tail_expression_index(client, org_headers, seeded, pg_backend):
+    """PostgreSQL 16 only: a typo is matched by pg_trgm (not by ILIKE), and the
+    tail-number predicate is served by the right(mobile, 4) expression index."""
+    if pg_backend is None:
+        pytest.skip("PostgreSQL 16 backend only (set CRM_TEST_DATABASE_URL)")
+    body = get(client, org_headers, q="Alicia Gomze")
+    assert "Alicia Gomez" in names(body)
+    # "Alicia Gomze" is not a substring of "Alicia Gomez", so ILIKE alone cannot match it.
+    assert "Alicia Gomze" not in "Alicia Gomez"
+
+    from sqlalchemy import text
+    from sqlalchemy.dialects import postgresql
+
+    from app.queries import ContactFilters, build_select
+
+    with seeded["engine"].connect() as conn:
+        similarity, ilike_hit = conn.execute(
+            text("SELECT similarity('Alicia Gomez', 'Alicia Gomze'), ('Alicia Gomez' ILIKE '%Alicia Gomze%')")
+        ).one()
+    assert similarity >= 0.25
+    assert ilike_hit is False
+
+    # A near-empty table makes the planner pick any cheap index; seed the same
+    # fictional contacts the benchmark uses so the planner chooses the expression
+    # index on cost, without forcing enable_seqscan/enable_indexscan off.
+    from tests.load_5w_contacts import seed as seed_fictional
+
+    stats = seed_fictional(seeded["engine"], 8000)
+    assert stats["contacts"] == 8000
+    with seeded["engine"].begin() as conn:
+        conn.execute(text("ANALYZE contacts"))
+        conn.execute(text("ANALYZE companies"))
+
+    sql = str(
+        build_select(ORG_A, ContactFilters(q="8000"), "postgresql").compile(
+            dialect=postgresql.dialect(),
+            compile_kwargs={"literal_binds": True},
+        )
+    )
+    with seeded["engine"].connect() as conn:
+        plan = "\n".join(str(row[0]) for row in conn.execute(text("EXPLAIN " + sql)).all())
+    assert "Index Scan using ix_contacts_mobile_right4" in plan
+    assert "Index Cond" in plan
+    assert "'8000'" in plan and "right" in plan.lower()

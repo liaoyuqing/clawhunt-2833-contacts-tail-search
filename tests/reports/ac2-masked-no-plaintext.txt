@@ -1,24 +1,27 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.11.9, pytest-8.3.4, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Administrator\.venvs\hf-bgm\Scripts\python.exe
 cachedir: .pytest_cache
 hypothesis profile 'default'
-metadata: {'Python': '3.11.9', 'Platform': 'Windows-10-10.0.26300-SP0', 'Packages': {'pytest': '8.3.4', 'pluggy': '1.7.0'}, 'Plugins': {'hypothesis': '6.170.27', 'asyncio': '1.5.0', 'cov': '6.0.0', 'html': '4.2.0', 'metadata': '3.1.1', 'playwright': '0.10.0', 'randomly': '3.16.0', 'rerunfailures': '16.7', 'timeout': '2.3.1', 'xdist': '3.6.1', 'schemathesis': '4.35.0', 'Faker': '40.69.0', 'anyio': '4.15.1', 'hydra-core': '1.3.2', 'typeguard': '4.5.2'}, 'JAVA_HOME': 'D:\\dev\\jdk-17.0.20+8'}
-Using --randomly-seed=1711136164
+metadata: {'Python': '3.11.9', 'Platform': 'Windows-10-10.0.26300-SP0', 'Packages': {'pytest': '9.2.0', 'pluggy': '1.7.0'}, 'Plugins': {'hypothesis': '6.170.27', 'asyncio': '1.5.0', 'cov': '6.0.0', 'html': '4.2.0', 'metadata': '3.1.1', 'playwright': '0.10.0', 'randomly': '3.16.0', 'rerunfailures': '16.7', 'timeout': '2.3.1', 'xdist': '3.6.1', 'schemathesis': '4.35.0', 'Faker': '40.69.0', 'anyio': '4.15.1', 'hydra-core': '1.3.2', 'typeguard': '4.5.2'}, 'JAVA_HOME': 'D:\\dev\\jdk-17.0.20+8'}
+Using --randomly-seed=308727589
 rootdir: E:\AI接单\Clawhunt\delivery\work\2833\repo
 configfile: pytest.ini
+testpaths: tests
 plugins: hypothesis-6.170.27, asyncio-1.5.0, cov-6.0.0, html-4.2.0, metadata-3.1.1, playwright-0.10.0, randomly-3.16.0, rerunfailures-16.7, timeout-2.3.1, xdist-3.6.1, schemathesis-4.35.0, Faker-40.69.0, anyio-4.15.1, hydra-core-1.3.2, typeguard-4.5.2
 asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collecting ... collected 50 items / 40 deselected / 10 selected
+collecting ... collected 51 items / 41 deselected / 10 selected
 
-tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[member] PASSED [ 10%]
-tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[admin] PASSED [ 20%]
-tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[guest] PASSED [ 30%]
-tests/test_crm_contacts.py::test_missing_contact_values_stay_null PASSED [ 40%]
-tests/test_crm_contacts.py::test_guard_flags_plaintext_reverse_control PASSED [ 50%]
-tests/test_crm_contacts.py::test_known_plaintext_values_are_absent_from_the_payload PASSED [ 60%]
-tests/test_crm_contacts.py::test_seed_really_contains_the_plaintext_values PASSED [ 70%]
-tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[owner] PASSED [ 80%]
-tests/test_crm_contacts.py::test_guard_accepts_the_masked_forms PASSED   [ 90%]
-tests/test_crm_contacts.py::test_every_list_item_is_masked PASSED        [100%]
+tests/test_crm_contacts.py::test_guard_flags_plaintext_reverse_control PASSED [ 10%]
+tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[owner] PASSED [ 20%]
+tests/test_crm_contacts.py::test_every_list_item_is_masked PASSED        [ 30%]
+tests/test_crm_contacts.py::test_known_plaintext_values_are_absent_from_the_payload PASSED [ 40%]
+tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[admin] PASSED [ 50%]
+tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[guest] PASSED [ 60%]
+tests/test_crm_contacts.py::test_missing_contact_values_stay_null PASSED [ 70%]
+tests/test_crm_contacts.py::test_guard_accepts_the_masked_forms PASSED   [ 80%]
+tests/test_crm_contacts.py::test_seed_really_contains_the_plaintext_values PASSED [ 90%]
+tests/test_crm_contacts.py::test_every_role_receives_only_masked_values[member] PASSED [100%]
 
-====================== 10 passed, 40 deselected in 0.47s ======================
+[CRM-TEST] backend=PostgreSQL server=16.16 pg_trgm=1.6 alembic=0001_contacts suffix_index=ix_contacts_mobile_right4 (right(mobile, 4))
+===================== 10 passed, 41 deselected in 15.65s ======================
+PYTEST_EXIT=0

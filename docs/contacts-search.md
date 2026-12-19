@@ -28,7 +28,8 @@ GET /api/crm/contacts
    再与写入时落库的 `mobile_norm` 精确比较。10 位数字（长度不足）落到第 4 条。
 4. 其他：姓名。PostgreSQL 上 `name % q OR similarity(name, q) >= 0.25 OR name ILIKE %q%`，
    `%` 与 `similarity` 使用 `ix_contacts_name_trgm`（gin_trgm_ops），ILIKE 兜底短词与中文姓名；
-   SQLite 测试环境没有 pg_trgm，只用 ILIKE 子串，等价性由参数化用例覆盖。
+   SQLite 兜底环境没有 pg_trgm，只用 ILIKE 子串；PostgreSQL 16 上由 `test_postgres_trgm_similarity_and_tail_expression_index` 与
+   `test_branch_name_similarity_latin` 覆盖 pg_trgm 命中与两种后端的方言差异。
 
 关键词会先 `strip()`；空白关键词视为未传，返回全量列表。
 
@@ -64,5 +65,6 @@ GET /api/crm/contacts
 | 四分支各有用例 | `tests/test_crm_contacts.py -k "branch"` | `tests/reports/ac1-query-branch.txt` |
 | 全列表无明文手机号/邮箱 | `tests/test_crm_contacts.py -k "every_list_item or known_plaintext or seed_really or missing_contact or every_role or guard_"` | `tests/reports/ac2-masked-no-plaintext.txt` |
 | 5 万条下索引命中与 p95 | `scripts/bench_pg.py` | `tests/reports/ac3-tail-index-perf.txt`、`docs/checks/ac3-pg-bench.log` |
-| 全量回归 | `python -m pytest` | `docs/checks/pytest.log` |
+| 全量回归（PostgreSQL 16.16 + Alembic） | 设 `CRM_TEST_DATABASE_URL` 后 `python -m pytest -v` | `docs/checks/pg16-pytest.log`、`docs/checks/pg16-alembic.log` |
+| 全量回归（SQLite 兜底） | 未设 `CRM_TEST_DATABASE_URL` 时 `python -m pytest -v` | `docs/checks/pytest-sqlite.log` |
 | HTTP 冒烟 | `python scripts/api_smoke.py` | `docs/checks/api-smoke.log` |
